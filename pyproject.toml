@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "latchberry"
+version = "1.0.0"
+description = "Latchberry software licensing SDK: activate, validate and verify Ed25519-signed licenses. Zero dependencies."
+readme = "README.md"
+authors = [{ name = "Latchberry" }]
+requires-python = ">=3.8"
+dependencies = []
+keywords = ["licensing", "license-key", "activation", "ed25519", "drm", "latchberry"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Software Development :: Libraries",
+    "Topic :: Security :: Cryptography",
+    "Typing :: Typed",
+]
+
+[project.optional-dependencies]
+fast = ["cryptography>=3.1"]
+
+[project.urls]
+Homepage = "https://latchberry.vercel.app"
+Documentation = "https://latchberry.vercel.app/docs"
+
+[project.scripts]
+latchberry-selftest = "latchberry.selftest:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+packages = ["latchberry"]
+include-package-data = true
+
+[tool.setuptools.package-data]
+latchberry = ["vectors.json", "py.typed"]
