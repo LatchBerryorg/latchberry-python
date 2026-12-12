@@ -10,7 +10,7 @@ from typing import Any, Dict, Mapping, Optional, Tuple
 
 from .errors import ApiError, LatchberryError, NetworkError
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 USER_AGENT = f"latchberry-python/{VERSION}"
 
 
@@ -48,6 +48,22 @@ def request(method: str, url: str, body: Any = None, headers: Optional[Dict[str,
     except (urllib.error.URLError, socket.timeout, TimeoutError, ConnectionError, OSError) as e:
         reason = getattr(e, "reason", e)
         raise NetworkError(f"Could not reach {url.split('?')[0]}: {reason}") from e
+
+
+def request_with_fallback(method: str, primary: str, fallback: Optional[str], path: str, body: Any = None,
+                          headers: Optional[Dict[str, str]] = None, timeout: float = 10.0) -> Tuple[int, str]:
+    """``request`` against ``primary + path``; on a network error, timeout, HTTP 429 or 5xx the
+    same request is repeated once against ``fallback + path`` (when a fallback is set). Any other
+    answer is final."""
+    if fallback:
+        try:
+            status, text = request(method, primary + path, body, headers, timeout)
+            if status != 429 and status < 500:
+                return status, text
+        except NetworkError:
+            pass
+        return request(method, fallback + path, body, headers, timeout)
+    return request(method, primary + path, body, headers, timeout)
 
 
 def raise_for_status(status: int, text: str) -> Any:

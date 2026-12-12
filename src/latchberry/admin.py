@@ -5,7 +5,7 @@ import urllib.parse
 from typing import Any, Dict, Iterator, List, Optional
 
 from . import _http
-from .client import DEFAULT_API_BASE
+from .client import ORIGIN_API_BASE
 
 __all__ = ["LatchberryAdmin", "Page"]
 
@@ -191,11 +191,11 @@ class LatchberryAdmin:
         print(lic["key"])
     """
 
-    def __init__(self, secret_key: str, api_base: str = DEFAULT_API_BASE, timeout: float = 30.0) -> None:
+    def __init__(self, secret_key: str, api_base: str = ORIGIN_API_BASE, timeout: float = 30.0) -> None:
         if not secret_key or "_pk_" in secret_key:
             raise ValueError("LatchberryAdmin needs a secret key (lb_live_sk_... or lb_test_sk_...)")
         self.secret_key = secret_key
-        self.api_base = (api_base or DEFAULT_API_BASE).rstrip("/")
+        self.api_base = (api_base or ORIGIN_API_BASE).rstrip("/")  # origin only, no fallback
         self.timeout = timeout
         self.licenses = Licenses(self)
         self.products = Products(self)

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "latchberry"
-version = "1.0.0"
+version = "1.0.1"
 description = "Latchberry software licensing SDK: activate, validate and verify Ed25519-signed licenses. Zero dependencies."
 readme = "README.md"
 authors = [{ name = "Latchberry" }]
@@ -29,6 +29,8 @@ fast = ["cryptography>=3.1"]
 [project.urls]
 Homepage = "https://latchberry.vercel.app"
 Documentation = "https://latchberry.vercel.app/docs"
+Source = "https://github.com/LatchBerryorg/latchberry-python"
+Issues = "https://github.com/LatchBerryorg/latchberry-python/issues"
 
 [project.scripts]
 latchberry-selftest = "latchberry.selftest:main"

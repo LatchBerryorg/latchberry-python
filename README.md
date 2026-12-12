@@ -14,14 +14,14 @@ offline license files, and manage licenses from your backend.
 Today, install straight from our site:
 
 ```bash
-pip install https://latchberry.vercel.app/sdk/python/latchberry-1.0.0.tar.gz
+pip install https://latchberry.vercel.app/sdk/python/latchberry-1.0.1.tar.gz
 # or the wheel (no build step, works offline once downloaded):
-pip install https://latchberry.vercel.app/sdk/python/latchberry-1.0.0-py3-none-any.whl
+pip install https://latchberry.vercel.app/sdk/python/latchberry-1.0.1-py3-none-any.whl
 # optional faster signature checks:
 pip install cryptography
 ```
 
-From PyPI (**coming soon**):
+From [PyPI](https://pypi.org/project/latchberry/):
 
 ```bash
 pip install latchberry
@@ -194,6 +194,25 @@ License states are **not** exceptions: they come back as `result.valid == False`
 `code` such as `NOT_FOUND`, `EXPIRED`, `SUSPENDED`, `REVOKED`, `NOT_ACTIVATED`,
 `TOO_MANY_MACHINES`, `VERSION_BLOCKED`, `COOLDOWN`, `FLOATING_FULL` or `LEASE_EXPIRED`.
 
+## Endpoints and fallback
+
+The client talks to the Cloudflare edge by default: `https://latchberry-edge.latchberry.workers.dev/v1`
+(`DEFAULT_API_BASE`). If a call to the edge fails with a network error, a timeout, HTTP 429 or any 5xx,
+the SDK repeats the same request once against the origin, `https://latchberry.vercel.app/v1`
+(`ORIGIN_API_BASE`). Only if that also fails does it fall back to the cached signed lease. Other answers
+(2xx, 4xx except 429) are final and never retried. Both endpoints sign with the same product key, so the
+pinned public key verifies either answer. Worst case before the lease is used: 2 x `timeout`.
+
+```python
+Latchberry(product, public_key)                                   # edge, then origin
+Latchberry(product, public_key, fallback_api_base=None)           # edge only, no fallback
+Latchberry(product, public_key, api_base="https://latchberry.vercel.app/v1")  # origin only
+Latchberry(product, public_key, api_base="https://a.example/v1", fallback_api_base="https://b.example/v1")
+```
+
+Setting `api_base` turns the automatic fallback off unless you also pass `fallback_api_base`.
+`fallback_api_base=None` (or `""`) disables it. `LatchberryAdmin` always uses the origin and never falls back.
+
 ## Fingerprints
 
 `fingerprint()` = `sha256_hex(product_id + ":" + machine_id.lower())`. The machine id is the
@@ -206,13 +225,24 @@ Python helper and an Electron app on one machine count as one device.
 ```bash
 python -m latchberry.selftest          # shared cross-SDK test vectors, both crypto backends
 python tests/test_flow_mock.py         # full flow against the local mock API (needs Node 18+)
+python tests/test_fallback_mock.py     # edge -> origin fallback against two mock APIs (needs Node 18+)
 ```
 
 ## Notes
 
-- Default API base: `https://latchberry.vercel.app/v1` (`api_base=` to change).
-- All network calls are synchronous with a 10 s timeout (`timeout=`). Call them from a worker
+- Default API base: `https://latchberry-edge.latchberry.workers.dev/v1` with fallback to
+  `https://latchberry.vercel.app/v1` (see above). Admin default: `https://latchberry.vercel.app/v1`.
+- All network calls are synchronous with a 10 s timeout per attempt (`timeout=`). Call them from a worker
   thread in GUI apps.
 - The cache file name is `lb_<sha256(product|key)[:40]>.json`, shared with the JS SDK.
 
 MIT License.
+
+## Changelog
+
+- 1.0.1: Default endpoint is the Cloudflare edge; on 429/5xx/timeout/network error the SDK retries once against the origin before using the cached lease. New `fallback_api_base` option.
+- 1.0.0: First release.
+
+## Source
+
+https://github.com/LatchBerryorg/latchberry-python

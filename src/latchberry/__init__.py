@@ -17,14 +17,14 @@ Server (your backend only)::
 from ._envelope import Result
 from ._ed25519 import backend as crypto_backend
 from .admin import LatchberryAdmin, Page
-from .client import DEFAULT_API_BASE, Latchberry
+from .client import DEFAULT_API_BASE, ORIGIN_API_BASE, Latchberry
 from .errors import ApiError, LatchberryError, NetworkError, SignatureError
 from .webhooks import sign_webhook, verify_webhook
 
-__version__ = "1.0.0"
+__version__ = "1.0.1"
 
 __all__ = [
     "Latchberry", "LatchberryAdmin", "Result", "Page", "LatchberryError", "SignatureError",
-    "NetworkError", "ApiError", "verify_webhook", "sign_webhook", "DEFAULT_API_BASE",
+    "NetworkError", "ApiError", "verify_webhook", "sign_webhook", "DEFAULT_API_BASE", "ORIGIN_API_BASE",
     "crypto_backend", "__version__",
 ]

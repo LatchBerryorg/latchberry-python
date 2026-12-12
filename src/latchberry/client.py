@@ -16,9 +16,24 @@ from . import fingerprint as _fp
 from ._envelope import Result, decode_public_key, parse_time, verify_envelope
 from .errors import LatchberryError, SignatureError
 
-__all__ = ["Latchberry", "DEFAULT_API_BASE"]
+__all__ = ["Latchberry", "DEFAULT_API_BASE", "ORIGIN_API_BASE"]
 
-DEFAULT_API_BASE = "https://latchberry.vercel.app/v1"
+#: Default client endpoint: the Cloudflare edge.
+DEFAULT_API_BASE = "https://latchberry-edge.latchberry.workers.dev/v1"
+#: The origin API (Vercel): client fallback and the admin default.
+ORIGIN_API_BASE = "https://latchberry.vercel.app/v1"
+
+_UNSET: Any = object()
+
+
+def _resolve_bases(api_base: Optional[str], fallback_api_base: Any) -> Tuple[str, Optional[str]]:
+    custom = bool(api_base)
+    primary = api_base.rstrip("/") if custom else DEFAULT_API_BASE  # type: ignore[union-attr]
+    if fallback_api_base is _UNSET:
+        fallback = None if custom else ORIGIN_API_BASE
+    else:  # explicit value wins; "" / None = no fallback
+        fallback = fallback_api_base.rstrip("/") if fallback_api_base else None
+    return primary, (None if fallback == primary else fallback)
 
 PathLike = Union[str, "os.PathLike[str]"]
 
@@ -40,10 +55,14 @@ class Latchberry:
         product: Product id, e.g. ``"prod_8Kx2mQ"``.
         public_key: The product's Ed25519 public key (base64, from the dashboard).
             Pinned: responses signed by any other key are rejected.
-        api_base: API root, default ``https://latchberry.vercel.app/v1``.
+        api_base: API root, default ``https://latchberry-edge.latchberry.workers.dev/v1``
+            (the edge). Setting it turns the automatic fallback off.
+        fallback_api_base: Base retried once when the primary fails with a network
+            error, timeout, HTTP 429 or 5xx. Default: ``https://latchberry.vercel.app/v1``
+            when ``api_base`` is not set, none when it is. ``""`` or ``None`` = off.
         cache_dir: Folder for the signed lease cache. ``None`` = per-user cache
             folder; ``False`` = keep the cache in memory only.
-        timeout: HTTP timeout in seconds.
+        timeout: HTTP timeout in seconds, per attempt.
         publishable_key: Optional ``lb_live_pk_...`` key sent as Bearer token.
         version: Your app version, sent with validate/activate (for version rules).
         platform: Optional platform label sent to the server.
@@ -53,16 +72,16 @@ class Latchberry:
         clock: Optional callable returning the current aware datetime (tests).
     """
 
-    def __init__(self, product: str, public_key: Union[str, bytes], api_base: str = DEFAULT_API_BASE,
+    def __init__(self, product: str, public_key: Union[str, bytes], api_base: Optional[str] = None,
                  cache_dir: Union[PathLike, bool, None] = None, timeout: float = 10.0,
                  publishable_key: Optional[str] = None, version: Optional[str] = None,
                  platform: Optional[str] = None, auto_fingerprint: bool = True,
-                 clock: Optional[Callable[[], datetime]] = None) -> None:
+                 clock: Optional[Callable[[], datetime]] = None, fallback_api_base: Any = _UNSET) -> None:
         if not product:
             raise ValueError("product is required")
         self.product = product
         self.public_key = decode_public_key(public_key)
-        self.api_base = (api_base or DEFAULT_API_BASE).rstrip("/")
+        self.api_base, self.fallback_api_base = _resolve_bases(api_base, fallback_api_base)
         self.timeout = timeout
         self.publishable_key = publishable_key
         self.version = version
@@ -99,8 +118,8 @@ class Latchberry:
         payload.update({k: v for k, v in body.items() if v is not None})
         if fingerprint:
             payload["fingerprint"] = fingerprint
-        status, text = _http.request("POST", f"{self.api_base}/client/{action}", payload,
-                                     self._headers(), self.timeout)
+        status, text = _http.request_with_fallback("POST", self.api_base, self.fallback_api_base,
+                                                   f"/client/{action}", payload, self._headers(), self.timeout)
         if status != 200:
             _http.raise_for_status(status, text)  # always raises for non-2xx
             raise LatchberryError("BAD_RESPONSE", f"Unexpected HTTP {status}.", status=status)
@@ -277,15 +296,18 @@ class Latchberry:
 
     def ping(self) -> Dict[str, Any]:
         """``GET /client/ping`` - returns ``{"ok": true, "time": ...}``."""
-        status, text = _http.request("GET", f"{self.api_base}/client/ping", None, self._headers(), self.timeout)
+        status, text = _http.request_with_fallback("GET", self.api_base, self.fallback_api_base, "/client/ping",
+                                                   None, self._headers(), self.timeout)
         return _http.raise_for_status(status, text)
 
     @staticmethod
-    def fetch_public_key(product: str, api_base: str = DEFAULT_API_BASE, timeout: float = 10.0) -> str:
+    def fetch_public_key(product: str, api_base: Optional[str] = None, timeout: float = 10.0,
+                         fallback_api_base: Any = _UNSET) -> str:
         """Fetch a product's public key (base64). Helper for tooling only: ship
         the key pinned in your app instead of fetching it at runtime."""
-        status, text = _http.request("GET", f"{api_base.rstrip('/')}/client/products/{product}/public-key",
-                                     None, None, timeout)
+        primary, fallback = _resolve_bases(api_base, fallback_api_base)
+        status, text = _http.request_with_fallback("GET", primary, fallback, f"/client/products/{product}/public-key",
+                                                   None, None, timeout)
         data = _http.raise_for_status(status, text) or {}
         return str(data.get("public_key"))
 
